@@ -212,11 +212,6 @@ func (s *Store) Renew(ctx context.Context, resource, holder string, fencingToken
 	if existing.FencingToken != fencingToken {
 		return 0, 0, ErrTokenMismatch
 	}
-	if maxTTL, ok, err := maxTTLForTx(ctx, tx, resource); err != nil {
-		return 0, 0, err
-	} else if ok && maxTTL > 0 && ttlSec > maxTTL {
-		return 0, 0, ErrTTLExceedsMax
-	}
 	expiresAt = now + ttlSec
 	if _, err := tx.ExecContext(ctx, `UPDATE leases SET expires_at = ?, ttl_seconds = ? WHERE resource = ?`, expiresAt, ttlSec, resource); err != nil {
 		return 0, 0, fmt.Errorf("renew update: %w", err)
@@ -360,8 +355,8 @@ func (s *Store) Transfer(ctx context.Context, resource, currentHolder string, fe
 	}
 	expiresAt := now + ttlSec
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE leases SET holder = ?, fencing_token = ?, expires_at = ?, ttl_seconds = ? WHERE resource = ?`,
-		newHolder, token, expiresAt, ttlSec, resource); err != nil {
+		`UPDATE leases SET holder = ?, fencing_token = ?, acquired_at = ?, expires_at = ?, ttl_seconds = ? WHERE resource = ?`,
+		newHolder, token, now, expiresAt, ttlSec, resource); err != nil {
 		return LeaseRow{}, fmt.Errorf("transfer update: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -371,7 +366,7 @@ func (s *Store) Transfer(ctx context.Context, resource, currentHolder string, fe
 		Resource:     resource,
 		Holder:       newHolder,
 		FencingToken: token,
-		AcquiredAt:   existing.AcquiredAt,
+		AcquiredAt:   now,
 		ExpiresAt:    expiresAt,
 		TTLSeconds:   ttlSec,
 	}, nil
@@ -380,7 +375,7 @@ func (s *Store) Transfer(ctx context.Context, resource, currentHolder string, fe
 // ListByHolder returns every lease currently held by holder (including
 // expired-but-unswept ones), ordered by expiry ascending.
 func (s *Store) ListByHolder(ctx context.Context, holder string) ([]LeaseRow, error) {
-	rows, err := s.db.QueryContext(ctx, selectLeaseSQL+` WHERE holder = ? ORDER BY expires_at ASC`, holder)
+	rows, err := s.db.QueryContext(ctx, selectLeaseSQL+` WHERE holder = ? ORDER BY resource ASC`, holder)
 	if err != nil {
 		return nil, err
 	}
@@ -436,7 +431,7 @@ func (s *Store) Stats(ctx context.Context, now int64) (Stats, error) {
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fencing_counters`).Scan(&st.TotalResources); err != nil {
 		return st, err
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT holder) FROM leases WHERE expires_at > ?`, now).Scan(&st.TotalHolders); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT holder) FROM leases`).Scan(&st.TotalHolders); err != nil {
 		return st, err
 	}
 	return st, nil
