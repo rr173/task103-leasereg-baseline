@@ -97,6 +97,6 @@ docker run -it leasereg:arm64
 ## 技术约束
 
 - Go：`1.26.3`，`go.mod` 声明 `go 1.26.3`，`GOTOOLCHAIN=local`。
-- SQLite：`3.46.1`（由 `modernc.org/sqlite v1.35.0` 内嵌，纯 Go，CGO_ENABLED=0）。
+- SQLite：`3.46.1`（由 `modernc.org/sqlite v1.52.0` 内嵌，纯 Go，CGO_ENABLED=0）。
 - 依赖通过 `GOPROXY=https://goproxy.cn,direct`、`GOSUMDB=sum.golang.google.cn` 获取。
 - 交付 `linux/amd64` 与 `linux/arm64` 双架构镜像。

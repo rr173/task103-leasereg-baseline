@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"leasereg/internal/lease"
+	"leasereg/internal/leaseaudit"
 	"net/http"
 )
 
@@ -21,6 +22,7 @@ func (s *Server) handleAnalysis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	analysis.Warnings = append(analysis.Warnings, analysis.HealthReasons()...)
+	auditFindings := leaseaudit.Check(analysis)
 	thresholds := lease.DefaultThresholds()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"analysis":                 analysis,
@@ -39,5 +41,6 @@ func (s *Server) handleAnalysis(w http.ResponseWriter, r *http.Request) {
 		"active_holders":           analysis.ActiveHolderNames(),
 		"has_resources":            analysis.HasResources(),
 		"ready_for_traffic":        analysis.ReadyForTraffic(),
+		"audit_findings":           auditFindings,
 	})
 }

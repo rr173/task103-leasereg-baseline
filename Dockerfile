@@ -5,8 +5,10 @@
 # cleanly for both linux/amd64 and linux/arm64.
 FROM docker.m.daocloud.io/library/golang:1.26.3-bookworm AS builder
 WORKDIR /src
+COPY go.mod go.sum ./
+RUN GOPROXY=https://goproxy.cn,direct GOSUMDB=sum.golang.google.cn GOTOOLCHAIN=local go mod download
 COPY . .
-RUN CGO_ENABLED=0 GOTOOLCHAIN=local go build -mod=vendor -trimpath -o /out/leasereg .
+RUN CGO_ENABLED=0 GOTOOLCHAIN=local go build -trimpath -o /out/leasereg .
 
 FROM docker.m.daocloud.io/library/alpine:3.20
 RUN apk add --no-cache ca-certificates

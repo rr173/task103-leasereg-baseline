@@ -212,6 +212,11 @@ func (s *Store) Renew(ctx context.Context, resource, holder string, fencingToken
 	if existing.FencingToken != fencingToken {
 		return 0, 0, ErrTokenMismatch
 	}
+	if maxTTL, ok, err := maxTTLForTx(ctx, tx, resource); err != nil {
+		return 0, 0, err
+	} else if ok && maxTTL > 0 && ttlSec > maxTTL {
+		return 0, 0, ErrTTLExceedsMax
+	}
 	expiresAt = now + ttlSec
 	if _, err := tx.ExecContext(ctx, `UPDATE leases SET expires_at = ?, ttl_seconds = ? WHERE resource = ?`, expiresAt, ttlSec, resource); err != nil {
 		return 0, 0, fmt.Errorf("renew update: %w", err)
@@ -431,7 +436,7 @@ func (s *Store) Stats(ctx context.Context, now int64) (Stats, error) {
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fencing_counters`).Scan(&st.TotalResources); err != nil {
 		return st, err
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT holder) FROM leases`).Scan(&st.TotalHolders); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT holder) FROM leases WHERE expires_at > ?`, now).Scan(&st.TotalHolders); err != nil {
 		return st, err
 	}
 	return st, nil
